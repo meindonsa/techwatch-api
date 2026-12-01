@@ -1,6 +1,8 @@
 import Parser from 'rss-parser'
 import { parse } from 'node-html-parser'
-import { fetchWithSizeLimit } from '../middlewares/size-limit.middleware.js'
+import { fetchFollowingRedirects } from './article.service.js'
+import { assertPublicUrl } from '../utils/url-guard.js'
+import { FeedError } from '../utils/errors.js'
 
 export interface SourceDetectionResult {
     type: 'rss' | 'atom' | 'none'
@@ -39,7 +41,9 @@ function isLikelyRssUrl(url: string): boolean {
 
 async function isValidRssFeed(url: string): Promise<boolean> {
     try {
-        await rssParser.parseURL(url)
+        const res = await fetchFollowingRedirects(url, { 'User-Agent': 'Mozilla/5.0 (compatible; TechWatchBot/1.0)' })
+        if (!res.ok) return false
+        await rssParser.parseString(await res.text())
         return true
     } catch {
         return false
@@ -48,9 +52,7 @@ async function isValidRssFeed(url: string): Promise<boolean> {
 
 async function findFeedInHtml(url: string): Promise<string | null> {
     try {
-        const res = await fetchWithSizeLimit(url, {
-            headers: { 'User-Agent': 'Mozilla/5.0 (compatible; TechWatchBot/1.0)' },
-        })
+        const res = await fetchFollowingRedirects(url, { 'User-Agent': 'Mozilla/5.0 (compatible; TechWatchBot/1.0)' })
 
         if (!res.ok) return null
 
@@ -102,6 +104,12 @@ async function tryCommonPaths(url: string): Promise<string | null> {
 
 export async function detectSource(input: string): Promise<SourceDetectionResult> {
     const originalUrl = normalizeUrl(input)
+
+    try {
+        await assertPublicUrl(originalUrl)
+    } catch {
+        throw new FeedError('BLOCKED_URL', 'URL non autorisée')
+    }
 
     if (isLikelyRssUrl(originalUrl) && await isValidRssFeed(originalUrl)) {
         return { type: 'rss', feedUrl: originalUrl, detectionMethod: 'URL directe', originalUrl }

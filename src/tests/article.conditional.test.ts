@@ -174,7 +174,8 @@ describe('getArticlesIfModified', () => {
 describe('résumés', () => {
     it('conserve le résumé tel que fourni par le flux, sans troncature', async () => {
         const long = 'x'.repeat(5000)
-        mockParseURL.mockResolvedValueOnce(parsedFeed(long))
+        mockFetch.mockResolvedValueOnce(okResponse())
+        mockParseString.mockResolvedValueOnce(parsedFeed(long))
 
         const { articles } = await getArticles(FEED_URL)
 
@@ -190,5 +191,30 @@ describe('résumés', () => {
 
         if (result.notModified) throw new Error('inattendu')
         expect(result.data.articles[0].summary).toBe(long)
+    })
+})
+
+
+describe('protection SSRF', () => {
+    it('valide chaque redirection : un 302 vers une IP interne est refusé', async () => {
+        mockFetch.mockResolvedValueOnce(
+            new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/latest/meta-data' } })
+        )
+
+        const error = await getArticles(FEED_URL).catch((e) => e)
+
+        expect(error).toBeInstanceOf(FeedError)
+        expect(error.code).toBe('BLOCKED_URL')
+        expect(mockFetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('suit une redirection vers une URL publique', async () => {
+        mockFetch
+            .mockResolvedValueOnce(new Response(null, { status: 301, headers: { location: 'https://8.8.8.8/feed' } }))
+            .mockResolvedValueOnce(okResponse())
+        mockParseString.mockResolvedValueOnce(parsedFeed())
+
+        await expect(getArticles(FEED_URL)).resolves.toBeDefined()
+        expect(mockFetch).toHaveBeenCalledTimes(2)
     })
 })
