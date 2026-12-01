@@ -33,6 +33,15 @@ CREATE TABLE IF NOT EXISTS oauth_accounts (
 CREATE UNIQUE INDEX IF NOT EXISTS oauth_accounts_user_provider_uidx ON oauth_accounts (user_id, provider);
 CREATE INDEX IF NOT EXISTS oauth_accounts_user_id_idx ON oauth_accounts (user_id);
 
+-- Codes de connexion OAuth (60 s) et états de liaison (10 min) : usage unique, partagés entre instances
+CREATE TABLE IF NOT EXISTS oauth_temp_tokens (
+    token_hash TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('login_code', 'link_state')),
+    payload JSONB NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS oauth_temp_tokens_expires_idx ON oauth_temp_tokens (expires_at);
+
 CREATE TABLE IF NOT EXISTS refresh_tokens (
     id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

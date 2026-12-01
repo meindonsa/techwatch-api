@@ -220,7 +220,7 @@ Un provider sans ses trois variables est désactivé.
 - **PKCE** pour Google, et vérification de la signature, de l'émetteur et de l'audience de l'`id_token`.
 - **Email GitHub** : seul l'email principal et vérifié est retenu, jamais celui du profil public.
 - **Usage unique** : codes de connexion (60 s) et `state` de liaison (10 min) sont consommés à la première utilisation.
-- **Limites** : ces codes et états sont gardés en mémoire, ce qui suppose une instance unique de l'API (à déplacer en base ou dans un cache partagé en cas de plusieurs instances). Les routes `/auth/*` sont soumises à la limite de 10 requêtes par minute, et une connexion OAuth en consomme 3 (`/auth/:provider`, le callback et l'échange du code). Derrière un reverse proxy (Render, par exemple), définir `TRUSTED_PROXY=true` : sans cela, l'IP du client n'est pas lue et tous les utilisateurs partagent le même compteur.
+- **Limites** : ces codes et états sont stockés en base (table `oauth_temp_tokens`, empreinte SHA-256, usage unique), ce qui permet de faire tourner plusieurs instances de l'API. Le limiteur de débit, lui, reste en mémoire et se compte par instance. Les routes `/auth/*` sont soumises à la limite de 10 requêtes par minute, et une connexion OAuth en consomme 3 (`/auth/:provider`, le callback et l'échange du code). Derrière un reverse proxy (Render, par exemple), définir `TRUSTED_PROXY=true` : sans cela, l'IP du client n'est pas lue et tous les utilisateurs partagent le même compteur.
 
 ### Exemple côté front (Vue)
 

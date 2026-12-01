@@ -1,4 +1,4 @@
-import NodeCache from 'node-cache'
+import { putTempToken, takeTempToken } from '../repositories/oauth-temp-token.repository.js'
 import type { OAuthProvider } from '../utils/oauth.js'
 
 /**
@@ -12,7 +12,7 @@ import type { OAuthProvider } from '../utils/oauth.js'
  * qui l'a demandé : un attaquant ne peut pas fabriquer un lien qui rattache SON compte
  * Google à la victime. Usage unique (`take`), expiration 10 minutes.
  *
- * Stockage en mémoire : suffisant pour une instance unique (comme oauth-code.service).
+ * Stocké en base (table oauth_temp_tokens) : fonctionne avec plusieurs instances de l'API.
  */
 const STATE_TTL_SECONDS = 600
 
@@ -22,13 +22,11 @@ export interface LinkState {
     codeVerifier?: string
 }
 
-const states = new NodeCache({ stdTTL: STATE_TTL_SECONDS, checkperiod: 60, useClones: false })
-
-export function saveLinkState(state: string, data: LinkState): void {
-    states.set(state, data)
+export async function saveLinkState(state: string, data: LinkState): Promise<void> {
+    await putTempToken('link_state', state, data, STATE_TTL_SECONDS)
 }
 
 /** Retourne l'état et l'invalide (un second appel renvoie undefined). */
-export function takeLinkState(state: string): LinkState | undefined {
-    return states.take<LinkState>(state)
+export async function takeLinkState(state: string): Promise<LinkState | undefined> {
+    return takeTempToken<LinkState>('link_state', state)
 }
