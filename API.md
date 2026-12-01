@@ -33,7 +33,7 @@ L'API permet de transformer n'importe quelle URL de site web en un flux de donn�
 - **Flux sans abonné** : ils ne sont plus scrapés. Leurs articles restent soumis à la purge.
 
 ### ⚡ Notifications Temps Réel
-- **WebSockets** : Les utilisateurs connectés reçoivent une notification `new_articles` dès que le moteur de scraping détecte du nouveau contenu sur leurs flux.
+- **WebSockets** *(désactivés pour le moment)* : Les utilisateurs connectés reçoivent une notification `new_articles` dès que le moteur de scraping détecte du nouveau contenu sur leurs flux.
 
 ## 🛠 Stack Technique
 
@@ -48,9 +48,7 @@ L'API permet de transformer n'importe quelle URL de site web en un flux de donn�
 
 | Catégorie | Endpoint | Description |
 | :--- | :--- | :--- |
-| **Auth** | `POST /auth/register` | Créer un compte utilisateur (envoie un lien de confirmation de l'email) |
-| | `POST /auth/verify-email` | Confirmer l'email avec `{ token }` reçu par mail (usage unique, 24 h) |
-| | `POST /users/me/email/verification` | Renvoyer le lien de confirmation (`409 already_verified` si déjà confirmé) |
+| **Auth** | `POST /auth/register` | Créer un compte utilisateur |
 | | `POST /auth/login` | S'authentifier $\rightarrow$ Retourne `accessToken` & `refreshToken` |
 | | `POST /auth/refresh` | Renouveler l' `accessToken` via le `refreshToken` |
 | | `POST /auth/logout` | Invalider le `refreshToken` et déconnecter la session |
@@ -69,7 +67,7 @@ L'API permet de transformer n'importe quelle URL de site web en un flux de donn�
 | | `GET /articles/:username/articles` | Consulter le fil d'actualité global |
 | | `GET /articles/:username/feed/:feedId` | Consulter les articles d'un flux spécifique |
 | **Système** | `GET /ui` | Interface Swagger UI pour tester l'API |
-| **Realtime**| `WS /ws/:username` | Connexion WebSocket pour notifications |
+| **Realtime**| ~~`WS /ws/:username`~~ | Connexion WebSocket pour notifications — **désactivé pour le moment** (route commentée dans `src/index.ts`) |
 
 ## 🔑 Connexion Google & GitHub
 
@@ -116,7 +114,7 @@ Dans l'ordre, au retour du provider :
 
 1. **Identité déjà liée** à un utilisateur $\rightarrow$ connexion.
 2. **Email non vérifié** par le provider $\rightarrow$ refus (`email_not_verified`).
-3. **Email déjà utilisé par un compte avec mot de passe** $\rightarrow$ si l'email du compte est **confirmé** (`users.email_verified_at`, via le lien reçu par mail ou une réinitialisation de mot de passe), le provider est lié automatiquement et les sessions ouvertes (refresh tokens) sont révoquées par précaution. Sinon, refus (`email_exists`) : `/auth/register` accepte n'importe quel email, et fusionner sans confirmation permettrait à quelqu'un qui a pré-créé un compte avec l'email d'une autre personne de garder l'accès. L'utilisateur se connecte avec son mot de passe, puis lie le provider depuis son profil (ou confirme son email, puis réessaie).
+3. **Email déjà utilisé par un compte** (avec ou sans mot de passe) $\rightarrow$ le provider est **lié automatiquement** à ce compte, puis l'utilisateur est connecté. Le mot de passe et les sessions existantes ne sont pas touchés. Choix assumé : TechWatch ne stocke aucune donnée sensible et `/auth/register` ne demande pas de confirmation d'email.
 4. **Email déjà utilisé par un compte purement OAuth** (sans mot de passe) $\rightarrow$ le nouveau provider est lié à ce compte.
 5. **Sinon** $\rightarrow$ création du compte. Le `username` est généré depuis l'email (`boris`, puis `boris_483920` en cas de collision) et `full_name` depuis le nom du profil.
 
@@ -124,7 +122,6 @@ Dans l'ordre, au retour du provider :
 
 | Code | Cause | Message suggéré |
 | :--- | :--- | :--- |
-| `email_exists` | Un compte avec mot de passe existe déjà pour cet email | « Un compte existe déjà avec cet email. Connectez-vous avec votre mot de passe, puis liez Google/GitHub depuis votre profil. » |
 | `email_not_verified` | Le provider n'a pas d'email vérifié | « Votre email n'est pas vérifié chez le provider. » |
 | `access_denied` | L'utilisateur a refusé le consentement | « Connexion annulée. » |
 | `invalid_state` | Session de connexion expirée ou invalide (cookies, délai de plus de 10 minutes) | « Session expirée, réessayez. » |
@@ -213,7 +210,6 @@ Un provider sans ses trois variables est désactivé.
 ### Base de données
 
 - `users.password` est nullable.
-- `users.email_verified_at` : `NULL` tant que l'email n'est pas confirmé. La connexion par mot de passe reste possible sans confirmation. Les comptes créés via Google/GitHub sont confirmés d'office, et une réinitialisation de mot de passe confirme aussi l'email. Les liens de confirmation sont dans `email_verification_tokens` (empreinte SHA-256, usage unique).
 - Table `oauth_accounts` : `user_id` (supprimée en cascade avec l'utilisateur), `provider` (`google` | `github`), `provider_user_id`, `email` (celui du provider), `created_at`. Un compte Google ou GitHub ne peut être lié qu'à un seul utilisateur, et un utilisateur n'a qu'un compte par provider.
 - Les migrations s'appliquent au démarrage (`runMigrations`).
 

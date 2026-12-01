@@ -66,7 +66,7 @@ export const openApiDoc = {
                 tags: ['OAuth'],
                 summary: 'Retour du provider (appelé par Google / GitHub, pas par le front)',
                 description:
-                    "Succès : redirige vers {FRONTEND_URL}/oauth/callback?code=<code à usage unique, 60 s>. Échec : {FRONTEND_URL}/login?error=<email_exists | email_not_verified | access_denied | invalid_state | not_configured | provider_error>. Pour une liaison depuis le profil : {FRONTEND_URL}/profile?linked=<provider> ou ?link_error=<already_linked | provider_already_linked | access_denied | invalid_state | provider_error>.",
+                    "Succès : redirige vers {FRONTEND_URL}/oauth/callback?code=<code à usage unique, 60 s>. Échec : {FRONTEND_URL}/login?error=<email_not_verified | access_denied | invalid_state | not_configured | provider_error>. Pour une liaison depuis le profil : {FRONTEND_URL}/profile?linked=<provider> ou ?link_error=<already_linked | provider_already_linked | access_denied | invalid_state | provider_error>.",
                 security: [],
                 parameters: [
                     { name: 'provider', in: 'path', required: true, schema: { type: 'string', enum: ['google', 'github'] } },
@@ -95,40 +95,6 @@ export const openApiDoc = {
                     400: { description: 'Code absent' },
                     401: { description: 'Code invalide, expiré ou déjà utilisé' },
                     429: { description: 'Trop de requêtes' },
-                },
-            },
-        },
-        '/auth/verify-email': {
-            post: {
-                tags: ['Email'],
-                summary: "Confirmer son adresse email",
-                description: "Valide le lien reçu par email (à la racine du front : /verify-email?token=...). Usage unique, valable 24 heures. Un compte non confirmé peut quand même se connecter ; la confirmation permet la fusion automatique avec un compte Google/GitHub du même email.",
-                security: [],
-                requestBody: {
-                    required: true,
-                    content: {
-                        'application/json': {
-                            schema: { type: 'object', required: ['token'], properties: { token: { type: 'string' } } },
-                        },
-                    },
-                },
-                responses: {
-                    200: { description: 'Email confirmé' },
-                    400: { description: 'Lien invalide, expiré ou déjà utilisé' },
-                    429: { description: 'Trop de requêtes' },
-                },
-            },
-        },
-        '/users/me/email/verification': {
-            post: {
-                tags: ['Email'],
-                summary: 'Renvoyer le lien de confirmation de l\'email',
-                security: [{ BearerAuth: [], AppToken: [] }],
-                responses: {
-                    200: { description: 'Lien envoyé' },
-                    401: { description: 'Token manquant ou invalide' },
-                    409: { description: 'code: already_verified — email déjà confirmé' },
-                    503: { description: "Envoi impossible pour le moment" },
                 },
             },
         },
