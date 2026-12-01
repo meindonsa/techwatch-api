@@ -65,7 +65,7 @@ oauthRoute.post('/oauth/exchange', async (c) => {
         return c.json({ error: parsed.error.issues[0].message }, 400)
     }
 
-    const userId = consumeLoginCode(parsed.data.code)
+    const userId = await consumeLoginCode(parsed.data.code)
     if (userId === undefined) {
         return c.json({ error: 'Code invalide ou expiré' }, 401)
     }
@@ -113,7 +113,7 @@ oauthRoute.get('/:provider/callback', async (c) => {
     const code = c.req.query('code')
 
     // Mode liaison : le state a été émis par POST /users/me/oauth/:provider/start pour un utilisateur connecté.
-    const linkState = state ? takeLinkState(state) : undefined
+    const linkState = state ? await takeLinkState(state) : undefined
     if (linkState) {
         const failLink = (error: string) => c.redirect(frontUrl(FRONT_PROFILE_PATH, { link_error: error }))
 
@@ -147,7 +147,7 @@ oauthRoute.get('/:provider/callback', async (c) => {
     try {
         const profile = await fetchProfile(provider, code, codeVerifier)
         const user = await resolveOAuthUser(profile)
-        const loginCode = createLoginCode(user.id)
+        const loginCode = await createLoginCode(user.id)
         return c.redirect(frontUrl(FRONT_SUCCESS_PATH, { code: loginCode }))
     } catch (e) {
         if (e instanceof OAuthError) {

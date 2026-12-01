@@ -157,7 +157,7 @@ userRoute.post('/me/oauth/:provider/start', async (c) => {
 
     const state = generateState()
     const codeVerifier = provider === 'google' ? generateCodeVerifier() : undefined
-    saveLinkState(state, { userId, provider, codeVerifier })
+    await saveLinkState(state, { userId, provider, codeVerifier })
 
     return c.json({ url: buildAuthorizationUrl(provider, state, codeVerifier).toString() })
 })

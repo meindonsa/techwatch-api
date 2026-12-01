@@ -73,3 +73,12 @@ ALTER TABLE feeds ADD COLUMN IF NOT EXISTS last_modified TEXT;
 
 -- Pagination par flux et purge (plafond par flux)
 CREATE INDEX IF NOT EXISTS idx_articles_feed_pub_date ON articles (feed_id, pub_date DESC);
+
+-- Codes de connexion OAuth (60 s) et états de liaison (10 min) : usage unique, partagés entre instances
+CREATE TABLE IF NOT EXISTS oauth_temp_tokens (
+    token_hash TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('login_code', 'link_state')),
+    payload JSONB NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS oauth_temp_tokens_expires_idx ON oauth_temp_tokens (expires_at);
