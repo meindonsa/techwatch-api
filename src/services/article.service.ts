@@ -2,6 +2,7 @@ import Parser from 'rss-parser'
 import {FeedError} from "../utils/errors.js";
 import {truncateText} from "../utils/text.js";
 import {fetchWithSizeLimit} from "../middlewares/size-limit.middleware.js";
+import {assertPublicUrl, BlockedUrlError} from "../utils/url-guard.js";
 
 type CustomItem = {
     title: string
@@ -96,6 +97,7 @@ function toFeedResult(feedUrl: string, feed: Parser.Output<CustomItem>): FeedRes
 
 function toFeedError(e: any): FeedError {
     if (e instanceof FeedError) return e
+    if (e instanceof BlockedUrlError) return new FeedError('BLOCKED_URL', 'URL non autorisée')
 
     const code = e?.code ?? e?.cause?.code
 
@@ -116,7 +118,13 @@ function toFeedError(e: any): FeedError {
 
 export async function getArticles(feedUrl: string): Promise<FeedResult> {
     try {
-        const feed = await rssParser.parseURL(feedUrl)
+        const response = await fetchFollowingRedirects(feedUrl, {
+            'User-Agent': USER_AGENT,
+            Accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5',
+        })
+        if (!response.ok) throw new FeedError('NOT_FOUND', 'Aucun flux trouvé à cette URL')
+
+        const feed = await rssParser.parseString(await response.text())
         return toFeedResult(feedUrl, feed)
     } catch (e: any) {
         throw toFeedError(e)
@@ -127,7 +135,7 @@ export async function getArticles(feedUrl: string): Promise<FeedResult> {
  * Télécharge le flux en suivant les redirections à la main
  * (fetchWithSizeLimit ne les suit pas) pour garder la limite de taille sur chaque étape.
  */
-async function fetchFollowingRedirects(feedUrl: string, headers: Record<string, string>): Promise<Response> {
+export async function fetchFollowingRedirects(feedUrl: string, headers: Record<string, string>): Promise<Response> {
     let url = feedUrl
 
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -143,6 +151,7 @@ async function fetchFollowingRedirects(feedUrl: string, headers: Record<string, 
         if (next.protocol !== 'http:' && next.protocol !== 'https:') {
             throw new FeedError('INVALID_URL', 'Redirection vers une URL non autorisée')
         }
+        await assertPublicUrl(next.href)
         url = next.href
     }
 
