@@ -18,6 +18,8 @@ export interface User {
     /** null pour un compte créé uniquement via Google/GitHub */
     password: string | null
     created_at: Date
+    /** null tant que l'email n'a pas été confirmé */
+    email_verified_at: Date | null
 }
 
 export async function createUser(email: string, fullName: string, password: string): Promise<User> {
@@ -72,8 +74,8 @@ export async function createOAuthUser(
             await client.query('BEGIN')
             try {
                 const created = await client.query(
-                    `INSERT INTO users (email, full_name, username, password)
-                     VALUES ($1, $2, $3, NULL) RETURNING *`,
+                    `INSERT INTO users (email, full_name, username, password, email_verified_at)
+                     VALUES ($1, $2, $3, NULL, NOW()) RETURNING *`,
                     [email, fullName, username]
                 )
                 const user = created.rows[0] as User
@@ -122,4 +124,8 @@ export async function updatePassword(id: number, password: string): Promise<void
 
 export async function deleteUser(id: number): Promise<void> {
     await db.query(`DELETE FROM users WHERE id = $1`, [id])
+}
+
+export async function markEmailVerified(id: number): Promise<void> {
+    await db.query(`UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = $1`, [id])
 }

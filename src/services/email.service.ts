@@ -39,6 +39,16 @@ export class EmailService {
         return response.json()
     }
 
+    async sendVerificationEmail(email: string, verifyLink: string): Promise<void> {
+        await this.send({
+            to: email,
+            subject: 'Confirmez votre adresse email TechWatch',
+            templateType: 'simple',
+            text: "Confirmez votre adresse email pour sécuriser votre compte TechWatch (lien valable 24 heures). Si vous n'êtes pas à l'origine de cette inscription, ignorez ce message.",
+            link: verifyLink,
+        })
+    }
+
     async sendPasswordResetEmail(email: string, resetLink: string): Promise<void> {
         await this.send({
             to: email,

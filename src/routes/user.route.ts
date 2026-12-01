@@ -14,6 +14,7 @@ import {
     generateState,
     getProviderConfig,
 } from '../services/oauth.service.js'
+import { sendVerificationEmail } from '../services/email-verification.service.js'
 import { saveLinkState } from '../services/oauth-state.service.js'
 import { isOAuthProvider, OAUTH_PROVIDERS } from '../utils/oauth.js'
 
@@ -35,6 +36,21 @@ userRoute.get('/me', async (c) => {
 
     const { password, ...userWithoutPassword } = user
     return c.json(userWithoutPassword)
+})
+
+// POST /users/me/email/verification — renvoyer le lien de confirmation de l'email
+userRoute.post('/me/email/verification', async (c) => {
+    const userId = c.get('userId') as number
+    if (!userId) return c.json({ error: 'Utilisateur non authentifié' }, 401)
+
+    const user = await getUserById(userId)
+    if (!user) return c.json({ error: 'Utilisateur introuvable' }, 404)
+    if (user.email_verified_at) return c.json({ error: 'Email déjà confirmé', code: 'already_verified' }, 409)
+
+    if (!(await sendVerificationEmail(user))) {
+        return c.json({ error: "Impossible d'envoyer l'email pour le moment" }, 503)
+    }
+    return c.json({ message: 'Un lien de confirmation a été envoyé' })
 })
 
 // PATCH /users/me — mettre à jour son nom complet

@@ -33,6 +33,18 @@ CREATE TABLE IF NOT EXISTS oauth_accounts (
 CREATE UNIQUE INDEX IF NOT EXISTS oauth_accounts_user_provider_uidx ON oauth_accounts (user_id, provider);
 CREATE INDEX IF NOT EXISTS oauth_accounts_user_id_idx ON oauth_accounts (user_id);
 
+-- Vérification de l'email : NULL = non vérifié (la connexion par mot de passe reste possible)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMP WITH TIME ZONE;
+-- Comptes Google/GitHub (sans mot de passe) : l'email a été vérifié par le provider
+UPDATE users SET email_verified_at = created_at WHERE password IS NULL AND email_verified_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS email_verification_tokens (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS email_verification_tokens_user_idx ON email_verification_tokens (user_id);
+
 CREATE TABLE IF NOT EXISTS refresh_tokens (
     id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
