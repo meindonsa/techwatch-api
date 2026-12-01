@@ -16,10 +16,10 @@ import {runMigrations} from "./db/index.js";
 import userRoute from "./routes/user.route.js";
 import feedRoute from "./routes/feed.route.js";
 import {startCron} from "./services/cron.service.js";
-import {createNodeWebSocket} from "@hono/node-ws";
-import {getUserById, getUserByUsername} from "./repositories/user.repository.js";
-import {registerConnection, removeConnection} from "./services/ws.service.js";
-import {verifyToken} from "./services/auth.service.js";
+// WebSocket désactivé pour le moment : import {createNodeWebSocket} from "@hono/node-ws";
+// WebSocket désactivé pour le moment : import {getUserById, getUserByUsername} from "./repositories/user.repository.js";
+// WebSocket désactivé pour le moment : import {registerConnection, removeConnection} from "./services/ws.service.js";
+// WebSocket désactivé pour le moment : import {verifyToken} from "./services/auth.service.js";
 import authRoute from "./routes/auth.route.js";
 import oauthRoute from "./routes/oauth.route.js";
 
@@ -37,7 +37,7 @@ async function bootstrap() {
 bootstrap()
 
 const app = new Hono()
-const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app })
+// const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app })
 
 const corsOrigin = process.env.CORS_ORIGIN ?? 'http://localhost:5173'
 
@@ -70,76 +70,77 @@ app.route('/articles', articlesRoute)
 app.route('/users', userRoute)
 app.route('/feeds', feedRoute)
 
-app.get('/ws/:username', upgradeWebSocket(async (c) => {
-  const username: string = c.req.param('username') || "";
-  const token = c.req.query('token');
-
-  if (!token) {
-    return {
-      onOpen(_, ws) {
-        ws.close(1008, 'Authentication required: provide token as query parameter')
-      }
-    }
-  }
-
-  let authUserId: number;
-  let authUsername: string;
-
-  try {
-    const payload = await verifyToken(token)
-    if (payload.type !== 'access') {
-      return {
-        onOpen(_, ws) {
-          ws.close(1008, 'Invalid token type')
-        }
-      }
-    }
-    authUserId = payload.userId
-    authUsername = payload.username
-  } catch {
-    return {
-      onOpen(_, ws) {
-        ws.close(1008, 'Invalid or expired token')
-      }
-    }
-  }
-
-  if (authUsername !== username) {
-    return {
-      onOpen(_, ws) {
-        ws.close(1008, 'Token username does not match URL username')
-      }
-    }
-  }
-
-  return {
-    onOpen(_, ws) {
-      if (!username || username.trim().length == 0) return;
-
-      (async () => {
-        try {
-          const user = await getUserByUsername(username)
-          if (!user) {
-            ws.close(1008, 'User not found')
-            return
-          }
-          registerConnection(username, ws)
-          ws.send(JSON.stringify({ type: 'connected', username }))
-        } catch (e) {
-          console.error(`[ws] Erreur auth @${username}`, e)
-          ws.close(1011, 'Internal error')
-        }
-      })()
-    },
-    onClose() {
-      removeConnection(username)
-    },
-    onError(error) {
-      console.error(`[ws] Erreur @${username}`, error)
-      removeConnection(username)
-    },
-  }
-}))
+// WebSocket désactivé pour le moment (à réactiver avec injectWebSocket plus bas)
+// app.get('/ws/:username', upgradeWebSocket(async (c) => {
+//   const username: string = c.req.param('username') || "";
+//   const token = c.req.query('token');
+//
+//   if (!token) {
+//     return {
+//       onOpen(_, ws) {
+//         ws.close(1008, 'Authentication required: provide token as query parameter')
+//       }
+//     }
+//   }
+//
+//   let authUserId: number;
+//   let authUsername: string;
+//
+//   try {
+//     const payload = await verifyToken(token)
+//     if (payload.type !== 'access') {
+//       return {
+//         onOpen(_, ws) {
+//           ws.close(1008, 'Invalid token type')
+//         }
+//       }
+//     }
+//     authUserId = payload.userId
+//     authUsername = payload.username
+//   } catch {
+//     return {
+//       onOpen(_, ws) {
+//         ws.close(1008, 'Invalid or expired token')
+//       }
+//     }
+//   }
+//
+//   if (authUsername !== username) {
+//     return {
+//       onOpen(_, ws) {
+//         ws.close(1008, 'Token username does not match URL username')
+//       }
+//     }
+//   }
+//
+//   return {
+//     onOpen(_, ws) {
+//       if (!username || username.trim().length == 0) return;
+//
+//       (async () => {
+//         try {
+//           const user = await getUserByUsername(username)
+//           if (!user) {
+//             ws.close(1008, 'User not found')
+//             return
+//           }
+//           registerConnection(username, ws)
+//           ws.send(JSON.stringify({ type: 'connected', username }))
+//         } catch (e) {
+//           console.error(`[ws] Erreur auth @${username}`, e)
+//           ws.close(1011, 'Internal error')
+//         }
+//       })()
+//     },
+//     onClose() {
+//       removeConnection(username)
+//     },
+//     onError(error) {
+//       console.error(`[ws] Erreur @${username}`, error)
+//       removeConnection(username)
+//     },
+//   }
+// }))
 
 app.get('/doc', (c) => c.json(openApiDoc))
 app.get('/ui', swaggerUI({ url: '/doc' }))
@@ -147,7 +148,7 @@ app.get('/ui', swaggerUI({ url: '/doc' }))
 const server = serve({ fetch: app.fetch, port: 3000},() => {
   console.log('Server running on http://localhost:3000')
   console.log('Swagger UI → http://localhost:3000/ui')
-  console.log('WebSocket  → ws://localhost:3000/ws/:userId')
+  // console.log('WebSocket  → ws://localhost:3000/ws/:userId')
 })
 
-injectWebSocket(server);
+// injectWebSocket(server);

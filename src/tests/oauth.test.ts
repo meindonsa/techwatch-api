@@ -16,14 +16,13 @@ const users = vi.hoisted(() => ({
     getUserById: vi.fn(),
     getUserByEmailInsensitive: vi.fn(),
     createOAuthUser: vi.fn(),
-    markEmailVerified: vi.fn(),
 }))
 const accounts = vi.hoisted(() => ({
     findOAuthAccount: vi.fn(),
     findOAuthAccountByUser: vi.fn(),
     linkOAuthAccount: vi.fn(),
 }))
-const refresh = vi.hoisted(() => ({ createRefreshToken: vi.fn(), deleteUserRefreshTokens: vi.fn() }))
+const refresh = vi.hoisted(() => ({ createRefreshToken: vi.fn() }))
 
 const tempTokens = vi.hoisted(() => {
     const store = new Map<string, unknown>()
@@ -65,7 +64,6 @@ const dbUser = (over: Record<string, unknown> = {}) => ({
     email: 'boris@example.com',
     full_name: 'Boris',
     password: null,
-    email_verified_at: null,
     created_at: new Date(),
     ...over,
 })
@@ -115,30 +113,20 @@ describe('resolveOAuthUser', () => {
         expect(users.createOAuthUser).not.toHaveBeenCalled()
     })
 
-    it("ne fusionne pas avec un compte à mot de passe dont l'email n'est pas confirmé", async () => {
+    it("lie automatiquement le provider à un compte à mot de passe de même email, sans toucher au mot de passe", async () => {
         accounts.findOAuthAccount.mockResolvedValue(undefined)
         users.getUserByEmailInsensitive.mockResolvedValue(dbUser({ password: 'hash' }))
-
-        await expect(resolveOAuthUser(profile)).rejects.toMatchObject({ code: 'email_exists' })
-        expect(accounts.linkOAuthAccount).not.toHaveBeenCalled()
-        expect(users.createOAuthUser).not.toHaveBeenCalled()
-    })
-
-    it("fusionne avec un compte à mot de passe dont l'email est confirmé, et révoque ses sessions", async () => {
-        accounts.findOAuthAccount.mockResolvedValue(undefined)
-        users.getUserByEmailInsensitive.mockResolvedValue(dbUser({ password: 'hash', email_verified_at: new Date() }))
 
         const user = await resolveOAuthUser(profile)
 
         expect(user.id).toBe(1)
         expect(accounts.linkOAuthAccount).toHaveBeenCalledWith(1, 'github', '42', 'boris@example.com')
-        expect(refresh.deleteUserRefreshTokens).toHaveBeenCalledWith(1)
         expect(users.createOAuthUser).not.toHaveBeenCalled()
     })
 
-    it("ne fusionne jamais si le provider n'atteste pas l'email, même confirmé côté TechWatch", async () => {
+    it("ne lie jamais si le provider n'atteste pas l'email", async () => {
         accounts.findOAuthAccount.mockResolvedValue(undefined)
-        users.getUserByEmailInsensitive.mockResolvedValue(dbUser({ password: 'hash', email_verified_at: new Date() }))
+        users.getUserByEmailInsensitive.mockResolvedValue(dbUser({ password: 'hash' }))
 
         await expect(resolveOAuthUser({ ...profile, emailVerified: false })).rejects.toMatchObject({
             code: 'email_not_verified',

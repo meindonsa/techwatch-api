@@ -2,7 +2,6 @@ import {
     createOAuthUser,
     getUserByEmailInsensitive,
     getUserById,
-    markEmailVerified,
     type User,
 } from '../repositories/user.repository.js'
 import {
@@ -10,7 +9,6 @@ import {
     findOAuthAccountByUser,
     linkOAuthAccount,
 } from '../repositories/oauth-account.repository.js'
-import { deleteUserRefreshTokens } from '../repositories/refresh-token.repository.js'
 import { OAuthError, type OAuthProfile } from '../utils/oauth.js'
 import { usernameCandidates } from '../utils/username.js'
 
@@ -23,15 +21,11 @@ function isUniqueViolation(e: any): boolean {
  *
  * 1. Compte provider déjà lié             → connexion.
  * 2. Email non vérifié par le provider    → refus (jamais de rapprochement sur un email non vérifié).
- * 3. Email déjà utilisé par un compte avec mot de passe :
- *    - email CONFIRMÉ (lien reçu par email) → liaison automatique. Seul le propriétaire de la
- *      boîte mail a pu confirmer, et le provider atteste le même email : même personne.
- *      Les sessions ouvertes sont révoquées par précaution.
- *    - email NON confirmé → refus `email_exists`. `/auth/register` accepte n'importe quel email :
- *      fusionner permettrait à quelqu'un qui a pré-créé un compte avec l'email de la victime de
- *      garder l'accès. La liaison se fera depuis un compte déjà connecté.
- * 4. Email utilisé par un compte purement OAuth (sans mot de passe) → liaison du nouveau provider.
- * 5. Sinon                                → création du compte.
+ * 3. Email déjà utilisé par un compte (avec ou sans mot de passe) → liaison automatique du provider
+ *    à ce compte, puis connexion. L'email est celui que le provider atteste (étape 2).
+ *    Choix assumé : TechWatch ne stocke aucune donnée sensible, et aucune confirmation d'email
+ *    n'est demandée à l'inscription.
+ * 4. Sinon                                → création du compte.
  */
 export async function resolveOAuthUser(profile: OAuthProfile): Promise<User> {
     const linked = await findOAuthAccount(profile.provider, profile.providerUserId)
@@ -46,15 +40,7 @@ export async function resolveOAuthUser(profile: OAuthProfile): Promise<User> {
 
     const existing = await getUserByEmailInsensitive(profile.email)
     if (existing) {
-        if (existing.password !== null && !existing.email_verified_at) {
-            throw new OAuthError('email_exists')
-        }
         await linkOAuthAccount(existing.id, profile.provider, profile.providerUserId, profile.email)
-        if (existing.password !== null) {
-            await deleteUserRefreshTokens(existing.id)
-        } else {
-            await markEmailVerified(existing.id)
-        }
         return existing
     }
 

@@ -98,40 +98,6 @@ export const openApiDoc = {
                 },
             },
         },
-        '/auth/verify-email': {
-            post: {
-                tags: ['Email'],
-                summary: "Confirmer son adresse email",
-                description: "Valide le lien reçu par email (à la racine du front : /verify-email?token=...). Usage unique, valable 24 heures. Un compte non confirmé peut quand même se connecter ; la confirmation permet la fusion automatique avec un compte Google/GitHub du même email.",
-                security: [],
-                requestBody: {
-                    required: true,
-                    content: {
-                        'application/json': {
-                            schema: { type: 'object', required: ['token'], properties: { token: { type: 'string' } } },
-                        },
-                    },
-                },
-                responses: {
-                    200: { description: 'Email confirmé' },
-                    400: { description: 'Lien invalide, expiré ou déjà utilisé' },
-                    429: { description: 'Trop de requêtes' },
-                },
-            },
-        },
-        '/users/me/email/verification': {
-            post: {
-                tags: ['Email'],
-                summary: 'Renvoyer le lien de confirmation de l\'email',
-                security: [{ BearerAuth: [], AppToken: [] }],
-                responses: {
-                    200: { description: 'Lien envoyé' },
-                    401: { description: 'Token manquant ou invalide' },
-                    409: { description: 'code: already_verified — email déjà confirmé' },
-                    503: { description: "Envoi impossible pour le moment" },
-                },
-            },
-        },
         '/users/me/oauth': {
             get: {
                 tags: ['OAuth'],
