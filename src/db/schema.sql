@@ -85,3 +85,12 @@ CREATE TABLE IF NOT EXISTS email_verification_tokens (
     expires_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
 CREATE INDEX IF NOT EXISTS email_verification_tokens_user_idx ON email_verification_tokens (user_id);
+
+-- Codes de connexion OAuth (60 s) et états de liaison (10 min) : usage unique, partagés entre instances
+CREATE TABLE IF NOT EXISTS oauth_temp_tokens (
+    token_hash TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('login_code', 'link_state')),
+    payload JSONB NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS oauth_temp_tokens_expires_idx ON oauth_temp_tokens (expires_at);

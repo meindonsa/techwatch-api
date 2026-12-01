@@ -31,6 +31,21 @@ const accounts = vi.hoisted(() => ({
     unlinkOAuthAccount: vi.fn(),
 }))
 
+const tempTokens = vi.hoisted(() => {
+    const store = new Map<string, unknown>()
+    return {
+        putTempToken: vi.fn(async (kind: string, value: string, payload: unknown) => {
+            store.set(`${kind}:${value}`, payload)
+        }),
+        takeTempToken: vi.fn(async (kind: string, value: string) => {
+            const key = `${kind}:${value}`
+            const payload = store.get(key)
+            store.delete(key)
+            return payload
+        }),
+    }
+})
+vi.mock('../repositories/oauth-temp-token.repository.js', () => tempTokens)
 vi.mock('../repositories/user.repository.js', () => users)
 vi.mock('../repositories/oauth-account.repository.js', () => accounts)
 vi.mock('../repositories/refresh-token.repository.js', () => ({
@@ -113,10 +128,10 @@ describe('linkProfileToUser', () => {
 })
 
 describe('état de liaison', () => {
-    it('est à usage unique', () => {
-        saveLinkState('s1', { userId: 1, provider: 'github' })
-        expect(takeLinkState('s1')).toMatchObject({ userId: 1, provider: 'github' })
-        expect(takeLinkState('s1')).toBeUndefined()
+    it('est à usage unique', async () => {
+        await saveLinkState('s1', { userId: 1, provider: 'github' })
+        expect(await takeLinkState('s1')).toMatchObject({ userId: 1, provider: 'github' })
+        expect(await takeLinkState('s1')).toBeUndefined()
     })
 })
 
@@ -158,7 +173,7 @@ describe('POST /users/me/oauth/:provider/start', () => {
         const parsed = new URL(url)
         expect(parsed.origin).toBe('https://github.com')
         const state = parsed.searchParams.get('state')!
-        expect(takeLinkState(state)).toMatchObject({ userId: 1, provider: 'github' })
+        expect(await takeLinkState(state)).toMatchObject({ userId: 1, provider: 'github' })
     })
 
     it('Google : conserve le code_verifier côté serveur', async () => {
@@ -168,7 +183,7 @@ describe('POST /users/me/oauth/:provider/start', () => {
         const { url } = await res.json()
         const state = new URL(url).searchParams.get('state')!
 
-        expect(takeLinkState(state)?.codeVerifier).toBeTruthy()
+        expect((await takeLinkState(state))?.codeVerifier).toBeTruthy()
     })
 
     it('409 si le provider est déjà lié', async () => {
@@ -232,7 +247,7 @@ describe('callback en mode liaison', () => {
             .mockResolvedValueOnce(json([{ email: 'gh@example.com', primary: true, verified: true }]))
 
     it('lie le compte et redirige vers le profil', async () => {
-        saveLinkState('link-ok', { userId: 1, provider: 'github' })
+        await saveLinkState('link-ok', { userId: 1, provider: 'github' })
         mockGithub()
         accounts.findOAuthAccount.mockResolvedValue(undefined)
         accounts.findOAuthAccountByUser.mockResolvedValue(undefined)
@@ -247,7 +262,7 @@ describe('callback en mode liaison', () => {
     })
 
     it('redirige avec link_error=already_linked si l identité appartient à un autre utilisateur', async () => {
-        saveLinkState('link-taken', { userId: 1, provider: 'github' })
+        await saveLinkState('link-taken', { userId: 1, provider: 'github' })
         mockGithub()
         accounts.findOAuthAccount.mockResolvedValue({ user_id: 2 })
 
@@ -257,7 +272,7 @@ describe('callback en mode liaison', () => {
     })
 
     it('redirige avec link_error=access_denied quand l utilisateur refuse', async () => {
-        saveLinkState('link-deny', { userId: 1, provider: 'github' })
+        await saveLinkState('link-deny', { userId: 1, provider: 'github' })
 
         const res = await oauthRoute.request('/github/callback?error=access_denied&state=link-deny')
 
@@ -266,7 +281,7 @@ describe('callback en mode liaison', () => {
     })
 
     it('refuse un state émis pour un autre provider', async () => {
-        saveLinkState('link-other', { userId: 1, provider: 'google', codeVerifier: 'v' })
+        await saveLinkState('link-other', { userId: 1, provider: 'google', codeVerifier: 'v' })
 
         const res = await oauthRoute.request('/github/callback?code=abc&state=link-other')
 
@@ -275,7 +290,7 @@ describe('callback en mode liaison', () => {
     })
 
     it('le state de liaison ne sert qu une fois (rejoué → mode connexion → invalid_state)', async () => {
-        saveLinkState('link-once', { userId: 1, provider: 'github' })
+        await saveLinkState('link-once', { userId: 1, provider: 'github' })
         mockGithub()
         accounts.findOAuthAccount.mockResolvedValue(undefined)
         accounts.findOAuthAccountByUser.mockResolvedValue(undefined)

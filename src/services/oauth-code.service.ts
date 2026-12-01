@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import NodeCache from 'node-cache'
+import { putTempToken, takeTempToken } from '../repositories/oauth-temp-token.repository.js'
 
 /**
  * Codes de connexion à usage unique.
@@ -8,20 +8,18 @@ import NodeCache from 'node-cache'
  * court (60 s, utilisable une seule fois) au lieu de mettre les JWT dans l'URL.
  * Le front échange ce code contre la session via POST /auth/oauth/exchange.
  *
- * Stockage en mémoire : suffisant tant que l'API tourne en une seule instance.
- * Avec plusieurs instances, il faudrait une table en base ou un cache partagé.
+ * Stockés en base (table oauth_temp_tokens) : fonctionne avec plusieurs instances de l'API.
  */
 const CODE_TTL_SECONDS = 60
 
-const codes = new NodeCache({ stdTTL: CODE_TTL_SECONDS, checkperiod: 30, useClones: false })
-
-export function createLoginCode(userId: number): string {
+export async function createLoginCode(userId: number): Promise<string> {
     const code = randomBytes(32).toString('base64url')
-    codes.set(code, userId)
+    await putTempToken('login_code', code, { userId }, CODE_TTL_SECONDS)
     return code
 }
 
 /** Retourne l'id utilisateur et invalide le code (un second appel renvoie undefined). */
-export function consumeLoginCode(code: string): number | undefined {
-    return codes.take<number>(code)
+export async function consumeLoginCode(code: string): Promise<number | undefined> {
+    const payload = await takeTempToken<{ userId: number }>('login_code', code)
+    return payload?.userId
 }

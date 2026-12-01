@@ -1,6 +1,6 @@
 export class FeedError extends Error {
     constructor(
-        public code: 'TIMEOUT' | 'NOT_FOUND' | 'INVALID_URL' | 'PARSE_ERROR' | 'UNREACHABLE' | 'USER_NOT_FOUND' | 'SUCCESS' | 'TOO_LARGE',
+        public code: 'TIMEOUT' | 'NOT_FOUND' | 'INVALID_URL' | 'PARSE_ERROR' | 'UNREACHABLE' | 'USER_NOT_FOUND' | 'SUCCESS' | 'TOO_LARGE' | 'BLOCKED_URL',
         message: string
     ) {
         super(message)

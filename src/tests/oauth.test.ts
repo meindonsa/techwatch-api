@@ -25,6 +25,21 @@ const accounts = vi.hoisted(() => ({
 }))
 const refresh = vi.hoisted(() => ({ createRefreshToken: vi.fn(), deleteUserRefreshTokens: vi.fn() }))
 
+const tempTokens = vi.hoisted(() => {
+    const store = new Map<string, unknown>()
+    return {
+        putTempToken: vi.fn(async (kind: string, value: string, payload: unknown) => {
+            store.set(`${kind}:${value}`, payload)
+        }),
+        takeTempToken: vi.fn(async (kind: string, value: string) => {
+            const key = `${kind}:${value}`
+            const payload = store.get(key)
+            store.delete(key)
+            return payload
+        }),
+    }
+})
+vi.mock('../repositories/oauth-temp-token.repository.js', () => tempTokens)
 vi.mock('../repositories/user.repository.js', () => users)
 vi.mock('../repositories/oauth-account.repository.js', () => accounts)
 vi.mock('../repositories/refresh-token.repository.js', () => refresh)
@@ -241,14 +256,14 @@ describe('fetchProfile (GitHub)', () => {
 })
 
 describe('login code', () => {
-    it('est à usage unique', () => {
-        const code = createLoginCode(5)
-        expect(consumeLoginCode(code)).toBe(5)
-        expect(consumeLoginCode(code)).toBeUndefined()
+    it('est à usage unique', async () => {
+        const code = await createLoginCode(5)
+        expect(await consumeLoginCode(code)).toBe(5)
+        expect(await consumeLoginCode(code)).toBeUndefined()
     })
 
-    it('refuse un code inconnu', () => {
-        expect(consumeLoginCode('inconnu')).toBeUndefined()
+    it('refuse un code inconnu', async () => {
+        expect(await consumeLoginCode('inconnu')).toBeUndefined()
     })
 })
 
@@ -304,7 +319,7 @@ describe('routes OAuth', () => {
 
     it('POST /oauth/exchange : code valide → session, et le code ne sert qu une fois', async () => {
         users.getUserById.mockResolvedValue(dbUser({ id: 3 }))
-        const code = createLoginCode(3)
+        const code = await createLoginCode(3)
         const call = () =>
             oauthRoute.request('/oauth/exchange', {
                 method: 'POST',

@@ -1,4 +1,5 @@
 import { createMiddleware } from 'hono/factory'
+import { assertPublicUrl } from '../utils/url-guard.js'
 
 const MAX_PAYLOAD_SIZE = 1024 * 1024
 const MAX_EXTERNAL_RESPONSE_SIZE = 5 * 1024 * 1024
@@ -15,6 +16,9 @@ export const payloadSizeLimitMiddleware = createMiddleware(async (c, next) => {
 })
 
 export async function fetchWithSizeLimit(url: string, options: RequestInit = {}): Promise<Response> {
+    // Chaque appel (donc chaque redirection suivie à la main) est validé contre le SSRF
+    await assertPublicUrl(url)
+
     const controller = new AbortController()
     const timeoutId = setTimeout(() => controller.abort(), 10000)
     
