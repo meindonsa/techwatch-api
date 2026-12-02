@@ -65,17 +65,24 @@ oauthRoute.post('/oauth/exchange', async (c) => {
         return c.json({ error: parsed.error.issues[0].message }, 400)
     }
 
-    const userId = await consumeLoginCode(parsed.data.code)
-    if (userId === undefined) {
-        return c.json({ error: 'Code invalide ou expiré' }, 401)
-    }
+    try {
+        const userId = await consumeLoginCode(parsed.data.code)
+        if (userId === undefined) {
+            console.warn('[oauth:exchange] code invalide, expiré ou déjà utilisé')
+            return c.json({ error: 'Code invalide ou expiré' }, 401)
+        }
 
-    const user = await getUserById(userId)
-    if (!user) {
-        return c.json({ error: 'Code invalide ou expiré' }, 401)
-    }
+        const user = await getUserById(userId)
+        if (!user) {
+            console.warn(`[oauth:exchange] utilisateur ${userId} introuvable`)
+            return c.json({ error: 'Code invalide ou expiré' }, 401)
+        }
 
-    return c.json(await issueSession(user))
+        return c.json(await issueSession(user))
+    } catch (e) {
+        console.error('[oauth:exchange] erreur inattendue', e)
+        return c.json({ error: 'Erreur serveur, réessaie dans un instant' }, 500)
+    }
 })
 
 // GET /auth/:provider — redirige vers la page de consentement Google ou GitHub
