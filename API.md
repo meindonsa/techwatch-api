@@ -67,7 +67,7 @@ L'API permet de transformer n'importe quelle URL de site web en un flux de donn�
 | | `GET /articles/:username/articles` | Consulter le fil d'actualité global |
 | | `GET /articles/:username/feed/:feedId` | Consulter les articles d'un flux spécifique |
 | **Système** | `GET /ui` | Interface Swagger UI pour tester l'API |
-| **Realtime**| ~~`WS /ws/:username`~~ | Connexion WebSocket pour notifications — **désactivé pour le moment** (route commentée dans `src/index.ts`) |
+| **Realtime**| `WS /ws/:username?token=<accessToken>` | Connexion WebSocket pour les notifications `new_articles` (voir [Temps réel](#-temps-réel-websocket)) |
 
 ## 🔑 Connexion Google & GitHub
 
@@ -237,6 +237,15 @@ const { data } = await http.post('/auth/oauth/exchange', { code })
 const { data } = await http.post(`/users/me/oauth/${provider}/start`)
 window.location.href = data.url
 ```
+
+## 📡 Temps réel (WebSocket)
+
+`WS /ws/:username?token=<accessToken>` : l'API pousse un message quand le cron trouve de nouveaux articles dans un flux auquel l'utilisateur est abonné.
+
+- **Authentification** : `token` est un **access token** (pas un refresh token) dont le `username` est celui de l'URL. Sinon la connexion est fermée avec le code `1008` (`Authentication required…`, `Invalid token type`, `Invalid or expired token`, `Token username does not match URL username`, `User not found`). Le token n'est vérifié qu'à l'ouverture : après son expiration (15 min), la connexion reste ouverte ; un client qui se reconnecte doit d'abord renouveler son token.
+- **Plusieurs connexions** par utilisateur (web, mobile, onglets) : chacune reçoit les notifications ; en fermer une ne coupe pas les autres.
+- **Messages serveur** : `{ "type": "connected", "username": "…" }` à l'ouverture, `{ "type": "new_articles", "feedId": 12 }` à chaque flux mis à jour (un message par flux), `{ "type": "pong" }` en réponse à un ping.
+- **Message client** : `{ "type": "ping" }` toutes les ~25 s garde la connexion ouverte derrière un proxy et permet de détecter une coupure (pas de pong → se reconnecter). Les autres messages sont ignorés.
 
 ## ⚙️ Flux de Données
 
