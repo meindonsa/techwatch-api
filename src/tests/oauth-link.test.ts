@@ -176,6 +176,23 @@ describe('POST /users/me/oauth/:provider/start', () => {
         expect(await takeLinkState(state)).toMatchObject({ userId: 1, provider: 'github' })
     })
 
+    it('client mobile : le state garde le client, et seul « mobile » est accepté', async () => {
+        accounts.findOAuthAccountByUser.mockResolvedValue(undefined)
+        const start = async (body: unknown) => {
+            const res = await app.request('/users/me/oauth/github/start', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            })
+            const { url } = await res.json()
+            return takeLinkState(new URL(url).searchParams.get('state')!)
+        }
+
+        expect((await start({ client: 'mobile' }))?.client).toBe('mobile')
+        expect((await start({ client: 'https://evil.test' }))?.client).toBeUndefined()
+        expect((await start({}))?.client).toBeUndefined()
+    })
+
     it('Google : conserve le code_verifier côté serveur', async () => {
         accounts.findOAuthAccountByUser.mockResolvedValue(undefined)
 
@@ -278,6 +295,14 @@ describe('callback en mode liaison', () => {
 
         expect(res.headers.get('location')).toBe('http://front.test/profile?link_error=access_denied')
         expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('mobile : la liaison revient sur le scheme de l app', async () => {
+        await saveLinkState('link-mobile', { userId: 1, provider: 'github', client: 'mobile' })
+
+        const res = await oauthRoute.request('/github/callback?error=access_denied&state=link-mobile')
+
+        expect(res.headers.get('location')).toBe('techwatchmobile://oauth/link?link_error=access_denied')
     })
 
     it('refuse un state émis pour un autre provider', async () => {

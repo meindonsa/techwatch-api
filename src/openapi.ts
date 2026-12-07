@@ -66,7 +66,7 @@ export const openApiDoc = {
                 tags: ['OAuth'],
                 summary: 'Retour du provider (appelé par Google / GitHub, pas par le front)',
                 description:
-                    "Succès : redirige vers {FRONTEND_URL}/oauth/callback?code=<code à usage unique, 60 s>. Échec : {FRONTEND_URL}/login?error=<email_not_verified | access_denied | invalid_state | not_configured | provider_error>. Pour une liaison depuis le profil : {FRONTEND_URL}/profile?linked=<provider> ou ?link_error=<already_linked | provider_already_linked | access_denied | invalid_state | provider_error>.",
+                    "Succès : redirige vers {FRONTEND_URL}/oauth/callback?code=<code à usage unique, 60 s>. Échec : {FRONTEND_URL}/login?error=<email_not_verified | access_denied | invalid_state | not_configured | provider_error>. Avec `?client=mobile` sur `/auth/{provider}`, la redirection se fait vers `{MOBILE_REDIRECT_URI}/callback?code=` ou `?error=` (liaison : `/link?linked=` ou `?link_error=`). Pour une liaison depuis le profil : {FRONTEND_URL}/profile?linked=<provider> ou ?link_error=<already_linked | provider_already_linked | access_denied | invalid_state | provider_error>.",
                 security: [],
                 parameters: [
                     { name: 'provider', in: 'path', required: true, schema: { type: 'string', enum: ['google', 'github'] } },

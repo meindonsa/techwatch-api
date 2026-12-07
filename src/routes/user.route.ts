@@ -157,7 +157,10 @@ userRoute.post('/me/oauth/:provider/start', async (c) => {
 
     const state = generateState()
     const codeVerifier = provider === 'google' ? generateCodeVerifier() : undefined
-    await saveLinkState(state, { userId, provider, codeVerifier })
+    // Corps facultatif : `{ "client": "mobile" }` fait revenir le flux sur l'app plutôt que sur le front web.
+    const body = await c.req.json().catch(() => null)
+    const client = body?.client === 'mobile' ? 'mobile' : undefined
+    await saveLinkState(state, { userId, provider, codeVerifier, client })
 
     return c.json({ url: buildAuthorizationUrl(provider, state, codeVerifier).toString() })
 })

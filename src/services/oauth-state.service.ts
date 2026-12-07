@@ -20,6 +20,8 @@ export interface LinkState {
     userId: number
     provider: OAuthProvider
     codeVerifier?: string
+    /** `mobile` : le flux se termine sur l'app (voir oauth.route.ts) au lieu du front web. */
+    client?: 'mobile'
 }
 
 export async function saveLinkState(state: string, data: LinkState): Promise<void> {
