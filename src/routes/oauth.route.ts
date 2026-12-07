@@ -27,12 +27,25 @@ const FRONT_ERROR_PATH = '/login'
 /** Page de profil : reçoit `?linked=<provider>` ou `?link_error=<code>` après une liaison. */
 const FRONT_PROFILE_PATH = '/profile'
 
+/**
+ * Client mobile : `GET /auth/:provider?client=mobile` (ou `client: 'mobile'` à la liaison) fait
+ * terminer le flux sur l'app (`MOBILE_REDIRECT_URI`, `techwatchmobile://oauth` par défaut) au lieu
+ * du front web. Le client ne fournit jamais l'URL de retour : seule celle de la configuration
+ * est utilisée, ce qui évite une redirection ouverte.
+ *   connexion : <base>/callback?code=… ou <base>/callback?error=…
+ *   liaison   : <base>/link?linked=<provider> ou <base>/link?link_error=…
+ */
+const MOBILE_CLIENT = 'mobile'
+const MOBILE_CALLBACK_PATH = '/callback'
+const MOBILE_LINK_PATH = '/link'
+
 const exchangeSchema = z.object({
     code: z.string().min(1, 'Le code est requis'),
 })
 
 const stateCookie = (provider: OAuthProvider) => `oauth_state_${provider}`
 const verifierCookie = (provider: OAuthProvider) => `oauth_verifier_${provider}`
+const clientCookie = (provider: OAuthProvider) => `oauth_client_${provider}`
 
 function cookieOptions() {
     return {
@@ -55,6 +68,22 @@ function frontUrl(path: string, params: Record<string, string>): string {
     const url = new URL(path, base)
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
     return url.toString()
+}
+
+function mobileUrl(path: string, params: Record<string, string>): string {
+    const base = (process.env.MOBILE_REDIRECT_URI ?? 'techwatchmobile://oauth').replace(/\/+$/, '')
+    return `${base}${path}?${new URLSearchParams(params).toString()}`
+}
+
+/** Où finit une connexion : le front web (`/oauth/callback`, `/login`) ou l'app mobile. */
+function loginTarget(mobile: boolean, params: { code: string } | { error: string }): string {
+    if (mobile) return mobileUrl(MOBILE_CALLBACK_PATH, params)
+    return 'code' in params ? frontUrl(FRONT_SUCCESS_PATH, params) : frontUrl(FRONT_ERROR_PATH, params)
+}
+
+/** Où finit une liaison : la page de profil du front web ou l'app mobile. */
+function linkTarget(mobile: boolean, params: { linked: string } | { link_error: string }): string {
+    return mobile ? mobileUrl(MOBILE_LINK_PATH, params) : frontUrl(FRONT_PROFILE_PATH, params)
 }
 
 // POST /auth/oauth/exchange — échange le code à usage unique contre la session (mêmes tokens que /auth/login)
@@ -90,8 +119,10 @@ oauthRoute.get('/:provider', (c) => {
     const provider = c.req.param('provider')
     if (!isOAuthProvider(provider)) return c.json({ error: 'Provider inconnu' }, 404)
 
+    const mobile = c.req.query('client') === MOBILE_CLIENT
+
     if (!getProviderConfig(provider)) {
-        return c.redirect(frontUrl(FRONT_ERROR_PATH, { error: 'not_configured' }))
+        return c.redirect(loginTarget(mobile, { error: 'not_configured' }))
     }
 
     const state = generateState()
@@ -99,6 +130,7 @@ oauthRoute.get('/:provider', (c) => {
 
     setCookie(c, stateCookie(provider), state, cookieOptions())
     if (codeVerifier) setCookie(c, verifierCookie(provider), codeVerifier, cookieOptions())
+    if (mobile) setCookie(c, clientCookie(provider), MOBILE_CLIENT, cookieOptions())
 
     return c.redirect(buildAuthorizationUrl(provider, state, codeVerifier).toString())
 })
@@ -108,13 +140,15 @@ oauthRoute.get('/:provider/callback', async (c) => {
     const provider = c.req.param('provider')
     if (!isOAuthProvider(provider)) return c.json({ error: 'Provider inconnu' }, 404)
 
-    const fail = (code: string) => c.redirect(frontUrl(FRONT_ERROR_PATH, { error: code }))
-
     const expectedState = getCookie(c, stateCookie(provider))
     const codeVerifier = getCookie(c, verifierCookie(provider))
+    const loginMobile = getCookie(c, clientCookie(provider)) === MOBILE_CLIENT
     // Cookies à usage unique : on les supprime quoi qu'il arrive.
     deleteCookie(c, stateCookie(provider), { path: COOKIE_PATH })
     deleteCookie(c, verifierCookie(provider), { path: COOKIE_PATH })
+    deleteCookie(c, clientCookie(provider), { path: COOKIE_PATH })
+
+    const fail = (code: string) => c.redirect(loginTarget(loginMobile, { error: code }))
 
     const state = c.req.query('state')
     const code = c.req.query('code')
@@ -122,7 +156,8 @@ oauthRoute.get('/:provider/callback', async (c) => {
     // Mode liaison : le state a été émis par POST /users/me/oauth/:provider/start pour un utilisateur connecté.
     const linkState = state ? await takeLinkState(state) : undefined
     if (linkState) {
-        const failLink = (error: string) => c.redirect(frontUrl(FRONT_PROFILE_PATH, { link_error: error }))
+        const linkMobile = linkState.client === MOBILE_CLIENT
+        const failLink = (error: string) => c.redirect(linkTarget(linkMobile, { link_error: error }))
 
         if (linkState.provider !== provider) return failLink('invalid_state')
         if (c.req.query('error')) return failLink('access_denied')
@@ -131,7 +166,7 @@ oauthRoute.get('/:provider/callback', async (c) => {
         try {
             const profile = await fetchProfile(provider, code, linkState.codeVerifier)
             await linkProfileToUser(linkState.userId, profile)
-            return c.redirect(frontUrl(FRONT_PROFILE_PATH, { linked: provider }))
+            return c.redirect(linkTarget(linkMobile, { linked: provider }))
         } catch (e) {
             if (e instanceof OAuthError) {
                 if (e.code === 'provider_error') console.error(`[oauth:${provider}:link]`, e.message)
@@ -155,7 +190,7 @@ oauthRoute.get('/:provider/callback', async (c) => {
         const profile = await fetchProfile(provider, code, codeVerifier)
         const user = await resolveOAuthUser(profile)
         const loginCode = await createLoginCode(user.id)
-        return c.redirect(frontUrl(FRONT_SUCCESS_PATH, { code: loginCode }))
+        return c.redirect(loginTarget(loginMobile, { code: loginCode }))
     } catch (e) {
         if (e instanceof OAuthError) {
             if (e.code === 'provider_error') console.error(`[oauth:${provider}]`, e.message)

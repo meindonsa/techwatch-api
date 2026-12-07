@@ -271,6 +271,40 @@ describe('routes OAuth', () => {
         expect(res.headers.get('set-cookie') ?? '').toContain('oauth_verifier_google=')
     })
 
+    it('client=mobile pose un cookie client, sans lui le flux reste celui du web', async () => {
+        const mobile = await oauthRoute.request('/github?client=mobile')
+        expect(mobile.headers.get('set-cookie') ?? '').toContain('oauth_client_github=mobile')
+
+        const web = await oauthRoute.request('/github')
+        expect(web.headers.get('set-cookie') ?? '').not.toContain('oauth_client_github')
+
+        // Une valeur quelconque n'active rien (pas d'URL de retour fournie par le client).
+        const other = await oauthRoute.request('/github?client=https://evil.test')
+        expect(other.headers.get('set-cookie') ?? '').not.toContain('oauth_client_github')
+    })
+
+    it('mobile : les échecs reviennent sur le scheme de l app', async () => {
+        const res = await oauthRoute.request('/github/callback?code=abc&state=xyz', {
+            headers: { Cookie: 'oauth_state_github=attendu; oauth_client_github=mobile' },
+        })
+        expect(res.status).toBe(302)
+        expect(res.headers.get('location')).toBe('techwatchmobile://oauth/callback?error=invalid_state')
+        // Le cookie client est supprimé comme les autres cookies à usage unique.
+        expect(res.headers.get('set-cookie') ?? '').toContain('oauth_client_github=;')
+    })
+
+    it('mobile : MOBILE_REDIRECT_URI remplace le scheme par défaut', async () => {
+        process.env.MOBILE_REDIRECT_URI = 'exp://192.168.1.88:8081/--/oauth/'
+        try {
+            const res = await oauthRoute.request('/github/callback?error=access_denied', {
+                headers: { Cookie: 'oauth_state_github=s; oauth_client_github=mobile' },
+            })
+            expect(res.headers.get('location')).toBe('exp://192.168.1.88:8081/--/oauth/callback?error=access_denied')
+        } finally {
+            delete process.env.MOBILE_REDIRECT_URI
+        }
+    })
+
     it('provider inconnu → 404', async () => {
         expect((await oauthRoute.request('/facebook')).status).toBe(404)
         expect((await oauthRoute.request('/facebook/callback')).status).toBe(404)

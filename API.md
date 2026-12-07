@@ -94,6 +94,19 @@ Front                     API                          Google / GitHub
 2. Après le consentement, l'API redirige vers **`{FRONTEND_URL}/oauth/callback?code=<code>`** en cas de succès, ou vers **`{FRONTEND_URL}/login?error=<code_erreur>`** en cas d'échec.
 3. Le front appelle `POST /auth/oauth/exchange`.
 
+#### Client mobile
+
+Une app mobile ouvre `GET /auth/:provider?client=mobile` dans une session d'authentification du système (`ASWebAuthenticationSession`, Custom Tabs). L'API pose alors un cookie `oauth_client_<provider>` et termine le flux sur le scheme de l'app au lieu du front web :
+
+| Cas | Redirection |
+| :--- | :--- |
+| Succès | `<MOBILE_REDIRECT_URI>/callback?code=<code>` |
+| Échec | `<MOBILE_REDIRECT_URI>/callback?error=<code_erreur>` |
+| Liaison réussie | `<MOBILE_REDIRECT_URI>/link?linked=<provider>` |
+| Liaison en échec | `<MOBILE_REDIRECT_URI>/link?link_error=<code>` |
+
+Pour une liaison, `POST /users/me/oauth/:provider/start` accepte le corps `{ "client": "mobile" }`. Le client ne fournit jamais l'URL de retour (pas de redirection ouverte) : seule `MOBILE_REDIRECT_URI` est utilisée. Le code se change ensuite contre la session avec `POST /auth/oauth/exchange`, comme sur le web.
+
 #### `POST /auth/oauth/exchange`
 
 Requête (sans en-tête d'authentification) :
@@ -202,6 +215,7 @@ Un provider sans ses trois variables est désactivé.
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | Identifiants de l'OAuth App GitHub |
 | `GITHUB_REDIRECT_URI` | `https://<api>/auth/github/callback` |
 | `FRONTEND_URL` | Base des redirections vers le front (`/oauth/callback`, `/login`, `/profile`) |
+| `MOBILE_REDIRECT_URI` | Base des redirections vers l'app mobile (`techwatchmobile://oauth` par défaut). Dans Expo Go : `exp://<ip>:8081/--/oauth` |
 
 - Les `*_REDIRECT_URI` pointent vers l'**API** (pas le front) et doivent être déclarées à l'identique chez Google et GitHub, une par environnement.
 - Scopes demandés : `openid email profile` (Google), `read:user user:email` (GitHub).
